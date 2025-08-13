@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Invoice Generator</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 800px; margin: auto; padding: 20px; }
+  h1 { text-align: center; }
+  input, button, select { padding: 8px; margin: 5px 0; width: 100%; }
+  .invoice { border: 1px solid #ccc; padding: 10px; margin-top: 20px; }
+  table { width: 100%; border-collapse: collapse; }
+  table, th, td { border: 1px solid #ccc; }
+  th, td { padding: 8px; text-align: left; }
+  .auth-section { margin-bottom: 20px; }
+</style>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body>
+<h1>Invoice Generator</h1>
+<div class="auth-section">
+  <input type="email" id="email" placeholder="Email" />
+  <input type="password" id="password" placeholder="Password" />
+  <button onclick="signUp()">Sign Up</button>
+  <button onclick="signIn()">Sign In</button>
+  <button onclick="signOutUser()">Sign Out</button>
+</div>
+<div>
+  <input type="text" id="clientName" placeholder="Client Name" />
+  <input type="text" id="serviceDesc" placeholder="Service Description" />
+  <input type="number" id="amount" placeholder="Amount" />
+  <input type="number" id="tax" placeholder="Tax %" />
+  <button onclick="generateInvoice()">Generate & Save Invoice</button>
+</div>
+<div id="invoices"></div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_AUTH_DOMAIN",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_STORAGE_BUCKET",
+    messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      loadInvoices();
+    } else {
+      document.getElementById('invoices').innerHTML = '';
+    }
+  });
+
+  function signUp() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    auth.createUserWithEmailAndPassword(email, password).catch(alert);
+  }
+  function signIn() {
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    auth.signInWithEmailAndPassword(email, password).catch(alert);
+  }
+  function signOutUser() {
+    auth.signOut();
+  }
+
+  async function generateInvoice() {
+    const user = auth.currentUser;
+    if (!user) return alert('Please sign in first');
+    const clientName = document.getElementById('clientName').value;
+    const serviceDesc = document.getElementById('serviceDesc').value;
+    const amount = parseFloat(document.getElementById('amount').value);
+    const tax = parseFloat(document.getElementById('tax').value);
+    const total = amount + (amount * tax / 100);
+
+    const invoiceData = { clientName, serviceDesc, amount, tax, total, date: new Date().toISOString() };
+    await db.collection('users').doc(user.uid).collection('invoices').add(invoiceData);
+    loadInvoices();
+    alert('Invoice saved!');
+  }
+
+  async function loadInvoices() {
+    const user = auth.currentUser;
+    if (!user) return;
+    const snapshot = await db.collection('users').doc(user.uid).collection('invoices').get();
+    let html = '<h2>Your Invoices</h2>';
+    snapshot.forEach(doc => {
+      const inv = doc.data();
+      html += `<div class='invoice'>
+        <p><strong>Client:</strong> ${inv.clientName}</p>
+        <p><strong>Service:</strong> ${inv.serviceDesc}</p>
+        <p><strong>Amount:</strong> ${inv.amount}</p>
+        <p><strong>Tax:</strong> ${inv.tax}%</p>
+        <p><strong>Total:</strong> ${inv.total}</p>
+        <p><strong>Date:</strong> ${inv.date}</p>
+      </div>`;
+    });
+    document.getElementById('invoices').innerHTML = html;
+  }
+</script>
+</body>
+</html>
